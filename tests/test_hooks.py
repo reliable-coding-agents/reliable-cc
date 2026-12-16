@@ -800,13 +800,15 @@ class HookRegistrationTests(unittest.TestCase):
         self.assertEqual(session["matcher"], "startup|resume|clear|compact")
         self.assertEqual(
             session["hooks"][0]["command"],
-            'python3 "${CLAUDE_PLUGIN_ROOT}/hooks/session_start.py"',
+            'sh "${CLAUDE_PLUGIN_ROOT}/hooks/run-hook.sh" session_start',
         )
         self.assertEqual(
             stop["command"],
-            'python3 "${CLAUDE_PLUGIN_ROOT}/hooks/stop_quality_gate.py"',
+            'sh "${CLAUDE_PLUGIN_ROOT}/hooks/run-hook.sh" stop_quality_gate',
         )
-        self.assertEqual(stop["timeout"], 20)
+        # Git check (3 s) plus audit (15 s) plus interpreter discovery must
+        # finish before the host kills the hook and reports it as failed.
+        self.assertEqual(stop["timeout"], 30)
         self.assertNotIn(".cache", json.dumps(payload))
 
 
