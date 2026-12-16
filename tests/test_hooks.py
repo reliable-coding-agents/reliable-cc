@@ -681,7 +681,10 @@ class StopQualityGateTests(unittest.TestCase):
             self.assertIn(f":{index}:", message)
             self.assertIn(f"file-{index:02d}.cpp", message)
         self.assertIn("and 2 more finding(s)", message)
-        self.assertIn("Run: python3", message)
+        # The hint names the interpreter running the gate: a bare "python3"
+        # is the Microsoft Store placeholder on many Windows machines.
+        self.assertIn(f'Run: "{sys.executable}" ', message)
+        self.assertNotIn("Run: python3", message)
         self.assertLessEqual(len(message), 16_384)
 
     def test_interpolated_fields_and_final_messages_are_bounded(self) -> None:

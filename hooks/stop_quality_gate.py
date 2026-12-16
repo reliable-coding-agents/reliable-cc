@@ -498,7 +498,7 @@ def _reason(
     remainder = len(findings) - MAX_REPORTED_FINDINGS
     if remainder > 0:
         tail.append(f"- ... and {remainder} more finding(s)")
-    tail.append(f"Run: python3 {_field(str(AUDITOR))} --git-diff")
+    tail.append(f'Run: "{_field(sys.executable)}" "{_field(str(AUDITOR))}" --git-diff')
     displayed = findings[:MAX_REPORTED_FINDINGS]
     budgets = _section_entry_budgets(headers, tail, len(displayed), max_chars)
     entries = [
