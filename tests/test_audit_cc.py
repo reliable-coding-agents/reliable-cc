@@ -11,6 +11,7 @@ import subprocess
 import sys
 import time
 import tempfile
+import threading
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -1278,6 +1279,35 @@ class ThreadedGitCaptureTests(unittest.TestCase):
                                            deadline_seconds=0.5)
         self.assertEqual(failure.code, "TOOL_TIMEOUT")
         self.assertLess(elapsed, 5.0)
+
+    def test_late_output_after_a_timeout_never_raises_in_a_reader(self) -> None:
+        # Git can leave a child holding its stdout. After a timeout _run_git
+        # kills Git and closes the pipes; output the child writes later must
+        # not surface as an uncaught exception in a reader thread.
+        late_writer = (
+            "import subprocess, sys, time\n"
+            "subprocess.Popen([sys.executable, '-c', "
+            "'import sys, time; time.sleep(1.0); sys.stdout.write(\"late\"); sys.stdout.flush()'])\n"
+            "time.sleep(30)\n"
+        )
+        real_popen = subprocess.Popen
+        uncaught: list[BaseException] = []
+        with (
+            mock.patch.object(
+                audit_cc.subprocess, "Popen",
+                side_effect=lambda command, **options: real_popen(
+                    [sys.executable, "-c", late_writer], **options
+                ),
+            ),
+            mock.patch.object(
+                threading, "excepthook",
+                side_effect=lambda arguments: uncaught.append(arguments.exc_value),
+            ),
+        ):
+            with self.assertRaises(audit_cc.AuditLimitReached):
+                audit_cc._run_git(Path.cwd(), ["diff"], deadline=time.monotonic() + 0.3)
+            time.sleep(2.5)
+        self.assertEqual(uncaught, [])
 
     def test_read_errors_propagate_to_the_capture_failure_handler(self) -> None:
         with mock.patch.object(audit_cc.os, "read", side_effect=OSError("pipe broke")):

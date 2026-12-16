@@ -297,6 +297,9 @@ def _capture_with_threads(
     def pump(stream: Any, name: str) -> None:
         try:
             while True:
+                # fileno() is fetched every pass on purpose: once _run_git has
+                # closed the stream it raises instead of yielding a descriptor
+                # number that a later pipe may already reuse.
                 data = os.read(stream.fileno(), 65536)
                 if not data:
                     return
@@ -308,6 +311,10 @@ def _capture_with_threads(
                         state["overflow"] = True
                         return
                     captured[name].extend(data)
+        except ValueError:
+            # The stream was closed after capture ended, for example when a
+            # child of Git still held the pipe; nothing is waiting for data.
+            return
         except OSError as error:
             errors.append(error)
 
