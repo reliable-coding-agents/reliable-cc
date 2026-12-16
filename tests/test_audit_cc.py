@@ -1213,5 +1213,85 @@ class RenderingAndStatusTests(unittest.TestCase):
         self.assertIn("missing.c", result.stderr)
 
 
+class ThreadedGitCaptureTests(unittest.TestCase):
+    """Cover the pipe reader used where selectors cannot watch pipes.
+
+    Windows selectors accept only sockets, so ``--git-diff`` failed there with
+    WinError 10093 before any file was read. These tests drive the threaded
+    reader directly with a real child process, so they run on every platform.
+    """
+
+    def capture(
+        self, script: str, *, deadline_seconds: float = 10.0, limit: int = 1 << 20
+    ) -> tuple[object, dict[str, bytearray], float]:
+        process = subprocess.Popen(
+            [sys.executable, "-c", script],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+        )
+        captured = {"stdout": bytearray(), "stderr": bytearray()}
+        started = time.monotonic()
+        try:
+            failure = audit_cc._capture_with_threads(
+                process, started + deadline_seconds, limit, captured
+            )
+        finally:
+            if process.poll() is None:
+                process.kill()
+            process.wait(timeout=10)
+            process.stdout.close()
+            process.stderr.close()
+        return failure, captured, time.monotonic() - started
+
+    def test_captures_both_streams_completely(self) -> None:
+        script = (
+            "import sys\n"
+            "sys.stdout.buffer.write(b'o' * 200000)\n"
+            "sys.stderr.buffer.write(b'e' * 70000)\n"
+        )
+        failure, captured, _ = self.capture(script)
+        self.assertIsNone(failure)
+        self.assertEqual(bytes(captured["stdout"]), b"o" * 200000)
+        self.assertEqual(bytes(captured["stderr"]), b"e" * 70000)
+
+    def test_combined_output_over_the_limit_is_a_git_output_limitation(self) -> None:
+        script = "import sys\nsys.stdout.write('x' * 100)\nsys.stderr.write('y' * 100)\n"
+        failure, _, _ = self.capture(script, limit=150)
+        self.assertIsInstance(failure, audit_cc.AuditLimitReached)
+        self.assertEqual(failure.code, "TOOL_GIT_OUTPUT")
+
+    def test_overflow_on_stderr_does_not_wait_for_a_silent_stdout(self) -> None:
+        # The child keeps stdout open and silent after flooding stderr, so a
+        # reader that waited for stdout to finish would hit the deadline.
+        script = (
+            "import sys, time\n"
+            "sys.stderr.write('y' * 4096)\n"
+            "sys.stderr.flush()\n"
+            "time.sleep(30)\n"
+        )
+        failure, _, elapsed = self.capture(script, deadline_seconds=20.0, limit=1024)
+        self.assertEqual(failure.code, "TOOL_GIT_OUTPUT")
+        self.assertLess(elapsed, 5.0)
+
+    def test_a_child_past_the_deadline_is_a_timeout(self) -> None:
+        failure, _, elapsed = self.capture("import time\ntime.sleep(30)\n",
+                                           deadline_seconds=0.5)
+        self.assertEqual(failure.code, "TOOL_TIMEOUT")
+        self.assertLess(elapsed, 5.0)
+
+    def test_read_errors_propagate_to_the_capture_failure_handler(self) -> None:
+        with mock.patch.object(audit_cc.os, "read", side_effect=OSError("pipe broke")):
+            with self.assertRaises(OSError):
+                self.capture("print('x')\n")
+
+    def test_run_git_works_with_real_git_on_this_platform(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            subprocess.run(["git", "init", "-q"], cwd=root, check=True)
+            result = audit_cc._run_git(root, ["rev-parse", "--show-toplevel"])
+        self.assertEqual(result.returncode, 0)
+        self.assertEqual(Path(result.stdout.decode().strip()).resolve(), root.resolve())
+
+
 if __name__ == "__main__":
     unittest.main()

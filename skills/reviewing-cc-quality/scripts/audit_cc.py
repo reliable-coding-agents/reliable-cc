@@ -15,7 +15,9 @@ import selectors
 import signal
 import subprocess
 import sys
+import threading
 import time
+from typing import Any
 from collections.abc import Container, Iterable, Iterator, Mapping, Set as AbstractSet
 
 from clang_analysis import run_clang_analysis, validate_compilation_database
@@ -34,6 +36,7 @@ MAX_GIT_OUTPUT_BYTES = MAX_TOTAL_SOURCE_BYTES
 MAX_FINDINGS = 500
 MAX_EAGER_CHANGED_LINES = 100_000
 PROCESS_REAP_TIMEOUT = 0.25
+THREAD_POLL_SECONDS = 0.05
 
 _HUNK_RE = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@")
 
@@ -238,6 +241,100 @@ def _stop_process(process: subprocess.Popen[bytes]) -> None:
         pass
 
 
+def _git_output_limit_error(output_limit: int) -> AuditLimitReached:
+    return AuditLimitReached(
+        "TOOL_GIT_OUTPUT",
+        f"Git output exceeds the {output_limit}-byte capture limit",
+    )
+
+
+def _capture_with_selector(
+    process: subprocess.Popen[bytes],
+    deadline: float,
+    output_limit: int,
+    captured: dict[str, bytearray],
+) -> AuditLimitReached | None:
+    """Capture both pipes with a selector; POSIX only."""
+
+    with selectors.DefaultSelector() as selector:
+        for stream, name in ((process.stdout, "stdout"), (process.stderr, "stderr")):
+            assert stream is not None
+            os.set_blocking(stream.fileno(), False)
+            selector.register(stream, selectors.EVENT_READ, name)
+        total = 0
+        while selector.get_map():
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                return AuditLimitReached("TOOL_TIMEOUT", "audit total time limit reached")
+            for key, _ in selector.select(remaining):
+                data = os.read(key.fileobj.fileno(), min(65536, output_limit - total + 1))
+                if not data:
+                    selector.unregister(key.fileobj)
+                    continue
+                total += len(data)
+                if total > output_limit:
+                    return _git_output_limit_error(output_limit)
+                captured[key.data].extend(data)
+    return None
+
+
+def _capture_with_threads(
+    process: subprocess.Popen[bytes],
+    deadline: float,
+    output_limit: int,
+    captured: dict[str, bytearray],
+) -> AuditLimitReached | None:
+    """Capture both pipes with one blocking reader thread each.
+
+    The readers share the combined byte budget. On a limit or deadline the
+    caller kills Git, which ends any read still blocked on a pipe.
+    """
+
+    lock = threading.Lock()
+    state = {"total": 0, "overflow": False}
+    errors: list[OSError] = []
+
+    def pump(stream: Any, name: str) -> None:
+        try:
+            while True:
+                data = os.read(stream.fileno(), 65536)
+                if not data:
+                    return
+                with lock:
+                    if state["overflow"]:
+                        return
+                    state["total"] += len(data)
+                    if state["total"] > output_limit:
+                        state["overflow"] = True
+                        return
+                    captured[name].extend(data)
+        except OSError as error:
+            errors.append(error)
+
+    readers = [
+        threading.Thread(target=pump, args=(stream, name), daemon=True)
+        for stream, name in ((process.stdout, "stdout"), (process.stderr, "stderr"))
+    ]
+    for reader in readers:
+        reader.start()
+    # Poll rather than join each reader in turn: once one reader trips the
+    # shared limit nothing drains the pipes, so a plain join could wait out
+    # the whole deadline on the other reader.
+    while any(reader.is_alive() for reader in readers) and not state["overflow"]:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            break
+        for reader in readers:
+            reader.join(min(THREAD_POLL_SECONDS, max(0.0, remaining)))
+    if state["overflow"]:
+        return _git_output_limit_error(output_limit)
+    if any(reader.is_alive() for reader in readers):
+        return AuditLimitReached("TOOL_TIMEOUT", "audit total time limit reached")
+    if errors:
+        raise errors[0]
+    return None
+
+
 def _run_git(
     root: Path,
     arguments: list[str],
@@ -269,36 +366,10 @@ def _run_git(
     captured = {"stdout": bytearray(), "stderr": bytearray()}
     failure: AuditLimitReached | AuditInputError | None = None
     try:
-        with selectors.DefaultSelector() as selector:
-            for stream, name in ((process.stdout, "stdout"), (process.stderr, "stderr")):
-                assert stream is not None
-                os.set_blocking(stream.fileno(), False)
-                selector.register(stream, selectors.EVENT_READ, name)
-            total = 0
-            while selector.get_map():
-                remaining = deadline - time.monotonic()
-                if remaining <= 0:
-                    failure = AuditLimitReached(
-                        "TOOL_TIMEOUT", "audit total time limit reached"
-                    )
-                    break
-                for key, _ in selector.select(remaining):
-                    data = os.read(
-                        key.fileobj.fileno(), min(65536, output_limit - total + 1)
-                    )
-                    if not data:
-                        selector.unregister(key.fileobj)
-                        continue
-                    total += len(data)
-                    if total > output_limit:
-                        failure = AuditLimitReached(
-                            "TOOL_GIT_OUTPUT",
-                            f"Git output exceeds the {output_limit}-byte capture limit",
-                        )
-                        break
-                    captured[key.data].extend(data)
-                if failure is not None:
-                    break
+        # Windows selectors accept only sockets, so selecting on pipes fails
+        # (WinError 10093) and --git-diff never worked there; use threads.
+        capture = _capture_with_selector if os.name == "posix" else _capture_with_threads
+        failure = capture(process, deadline, output_limit, captured)
     except OSError as error:
         failure = AuditInputError(
             f"Git output capture failed: {error}"
