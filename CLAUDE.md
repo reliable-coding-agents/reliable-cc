@@ -34,8 +34,19 @@ Human-facing copy uses `Reliable C/C++`; the package name is `reliable-cc`.
 - `.claude-plugin/plugin.json` defines Claude Code metadata and declares
   `./hooks/hooks.json` according to the Claude schema.
 - `.claude-plugin/marketplace.json` supports repository-local Claude testing.
-- `hooks/hooks.json` registers SessionStart and Stop; its command targets are
-  package-relative and must exist.
+- `hooks/hooks.json` registers SessionStart and Stop through a launcher, never
+  a bare interpreter: `command` runs `hooks/run-hook.sh` under `sh` (Claude
+  Code everywhere, including Git Bash on Windows; Codex on macOS and Linux) and
+  `commandWindows` runs `hooks/run-hook.ps1` (Codex on Windows; Claude Code
+  ignores it). A bare `python3` is the Microsoft Store placeholder on many
+  Windows machines and failed every turn. Both launchers probe
+  `RELIABLE_CC_INTERPRETER`, `python3`, `python`, `py -3`, then uv, in that
+  order, and must stay in step; `tests/test_hook_launcher.py` runs the real
+  command strings under each host's launch style against fake interpreters.
+  `run-hook.sh` uses shell builtins only and stays LF (`.gitattributes`);
+  `run-hook.ps1` must run on Windows PowerShell 5.1 and copies stdin and stdout
+  as raw bytes. A new hook script must be added to both launchers' allowlists,
+  and hooks read stdin as UTF-8 bytes, never through the locale.
 - `skills/` contains exactly four uniquely named packages:
   `using-reliable-cc`, `applying-power-of-ten-to-c-cpp`,
   `applying-solid-to-cpp`, and `reviewing-cc-quality`.

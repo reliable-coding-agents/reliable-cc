@@ -35,6 +35,19 @@ codex plugin add reliable-cc@reliable-coding-agents
 
 Start a new agent session after installing or updating the plugin.
 
+### Requirements
+
+The hooks need Python 3.10 or newer. They do not call a fixed `python3`:
+a launcher tries `RELIABLE_CC_INTERPRETER`, then `python3`, `python`,
+`py -3`, and finally a uv-managed interpreter, and skips any candidate that
+cannot run Python 3.10 (such as the Microsoft Store placeholder on Windows).
+If none works, the hooks stay inactive and the session start says so once,
+instead of failing on every turn.
+
+On Windows, Claude Code runs hooks under Git Bash (install Git for Windows;
+without it Claude Code falls back to PowerShell, where these hooks cannot
+start), and Codex runs them through Windows PowerShell.
+
 ## What is included
 
 - `using-reliable-cc` routes C/C++ work to the relevant specialist guidance.
@@ -108,6 +121,7 @@ plugin, agent, or session stopped, shut down, was disabled, or was uninstalled.
 | `RELIABLE_CC_GATE` | `errors` (default), `all`, or `off`; used only by the Stop hook. |
 | `RELIABLE_CC_CLANG` | `auto` (default) or `off`; controls optional semantic analysis. |
 | `RELIABLE_CC_COMPILE_COMMANDS` | A `compile_commands.json` file or its directory. This selection is authoritative. |
+| `RELIABLE_CC_INTERPRETER` | Path to the Python 3.10+ interpreter the hooks should use. Optional; checked before automatic discovery. |
 
 Without an explicit database, auto mode checks the audit/Git root, `build`,
 `out`, and immediate `build-*` and `cmake-build-*` directories. A database is

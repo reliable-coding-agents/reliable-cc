@@ -1,0 +1,2 @@
+# Shell launchers run under sh/Git Bash, which rejects CRLF line endings.
+*.sh text eol=lf
