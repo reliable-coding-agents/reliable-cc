@@ -43,8 +43,11 @@ _BIDI_CONTROLS = frozenset({
 
 
 def _read_input() -> dict[str, Any] | None:
+    # Hosts send UTF-8. Text-mode stdin uses the locale code page on Windows,
+    # which garbles a non-ASCII cwd, so decode the bytes explicitly.
+    raw_stdin = sys.stdin.buffer
     try:
-        value = json.load(sys.stdin)
+        value = json.loads(raw_stdin.read().decode("utf-8-sig"))
     except (json.JSONDecodeError, OSError, UnicodeError):
         return None
     return value if isinstance(value, dict) else None
@@ -495,7 +498,7 @@ def _reason(
     remainder = len(findings) - MAX_REPORTED_FINDINGS
     if remainder > 0:
         tail.append(f"- ... and {remainder} more finding(s)")
-    tail.append(f"Run: python3 {_field(str(AUDITOR))} --git-diff")
+    tail.append(f'Run: "{_field(sys.executable)}" "{_field(str(AUDITOR))}" --git-diff')
     displayed = findings[:MAX_REPORTED_FINDINGS]
     budgets = _section_entry_budgets(headers, tail, len(displayed), max_chars)
     entries = [

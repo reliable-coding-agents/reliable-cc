@@ -236,21 +236,26 @@ class PackageContractTests(unittest.TestCase):
     def test_registered_hook_command_targets_exist(self) -> None:
         hooks = load_json(ROOT / "hooks" / "hooks.json")["hooks"]
         commands = [
-            hook["command"]
+            hook[field]
             for event in hooks.values()
             for registration in event
             for hook in registration["hooks"]
             if hook["type"] == "command"
+            for field in ("command", "commandWindows")
         ]
         self.assertTrue(commands)
         for command in commands:
             with self.subTest(command=command):
-                match = re.fullmatch(
-                    r'python3 "\$\{CLAUDE_PLUGIN_ROOT\}/([^"\n]+)"', command
+                # Hooks run through a launcher that finds a working Python;
+                # both the launcher and the named hook script must exist.
+                match = re.search(
+                    r'"\$\{CLAUDE_PLUGIN_ROOT\}/(hooks/run-hook\.(?:sh|ps1))" (\w+)$',
+                    command,
                 )
                 self.assertIsNotNone(match)
                 assert match is not None
                 self.assertTrue((ROOT / match.group(1)).is_file())
+                self.assertTrue((ROOT / "hooks" / f"{match.group(2)}.py").is_file())
 
     def test_registered_paths_are_portable(self) -> None:
         payloads = (
