@@ -1,14 +1,14 @@
 # Reliable C/C++
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-[![Version](https://img.shields.io/badge/version-0.1.0-informational.svg)](.claude-plugin/plugin.json)
+[![Version](https://img.shields.io/badge/version-0.2.0-informational.svg)](.claude-plugin/plugin.json)
 [![Languages](https://img.shields.io/badge/languages-C%20%7C%20C%2B%2B-00599C.svg)](https://isocpp.org/)
 [![Codex](https://img.shields.io/badge/Codex-compatible-111827.svg)](.codex-plugin/plugin.json)
 [![Claude Code](https://img.shields.io/badge/Claude_Code-compatible-D97757.svg)](.claude-plugin/plugin.json)
 
 Reliable C/C++ is a shared Codex and Claude Code plugin for auditing C and C++
 against the Power of Ten and reviewing C++ classes and C module APIs through
-SOLID design questions. Version 0.1.0 provides dependency-free source checks,
+SOLID design questions. Version 0.2.0 provides dependency-free source checks,
 optional exact-command Clang analysis, four focused skills, and a changed-line
 completion hook that can request at most one correction pass.
 

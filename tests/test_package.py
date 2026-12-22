@@ -154,7 +154,7 @@ class PackageContractTests(unittest.TestCase):
         )
         self.assertEqual(
             {claude["version"], codex["version"], catalog_entry["version"]},
-            {"0.1.0"},
+            {"0.2.0"},
         )
         self.assertEqual(catalog_entry["source"], "./")
         self.assertEqual(codex["skills"], "./skills/")
@@ -175,7 +175,7 @@ class PackageContractTests(unittest.TestCase):
     def test_every_manifest_describes_functional_v010(self) -> None:
         for manifest in host_and_catalog_manifests():
             with self.subTest(manifest=manifest["name"]):
-                self.assertEqual(manifest["version"], "0.1.0")
+                self.assertEqual(manifest["version"], "0.2.0")
                 description = manifest["description"].lower()
                 self.assertNotIn("scaffold", description)
                 self.assertNotIn("foundation", description)
@@ -191,7 +191,7 @@ class PackageContractTests(unittest.TestCase):
             manifest["version"] for manifest in host_and_catalog_manifests()
         }
         self.assertEqual({match.group(1)}, manifest_versions)
-        self.assertEqual(manifest_versions, {"0.1.0"})
+        self.assertEqual(manifest_versions, {"0.2.0"})
         readme_versions = set(
             re.findall(r"\b(?:version\s+|v)?(\d+\.\d+\.\d+)\b", readme)
         )

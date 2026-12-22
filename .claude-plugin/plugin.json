@@ -1,7 +1,7 @@
 {
   "name": "reliable-cc",
   "description": "Audits C and C++ with Power of Ten checks and advisory SOLID review",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "author": {
     "name": "Jiho Han",
     "email": "jihohan@simplatform.com",
