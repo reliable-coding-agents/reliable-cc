@@ -1,4 +1,5 @@
 ---
+disable-model-invocation: true
 name: reviewing-cc-quality
 description: Use when auditing C or C++ paths or Git changes with Reliable C/C++, interpreting text or JSON findings, configuring Clang coverage, troubleshooting audit limits, or explaining completion-gate and Stop-hook behavior.
 ---

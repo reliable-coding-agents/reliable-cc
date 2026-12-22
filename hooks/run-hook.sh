@@ -22,6 +22,8 @@ case $hook in
         ;;
 esac
 
+[ "${RELIABLE_CC_MODE-}" = auto ] || exit 0
+
 hooks_dir=${0%[/\\]*}
 [ "$hooks_dir" = "$0" ] && hooks_dir=.
 script=$hooks_dir/$hook.py

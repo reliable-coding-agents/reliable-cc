@@ -35,6 +35,26 @@ codex plugin add reliable-cc@reliable-coding-agents
 
 Start a new agent session after installing or updating the plugin.
 
+### Choose how to run checks
+
+Manual mode is the default, including after an upgrade. In Codex, request
+`$reliable-cc:reviewing-cc-quality`. In Claude Code, use
+`/reliable-cc:reviewing-cc-quality`. These commands run a review on demand.
+
+To load the policy at session start and audit changes at the end of each turn,
+set `RELIABLE_CC_MODE=auto` before starting the host. For example, in PowerShell
+
+```powershell
+$env:RELIABLE_CC_MODE = "auto"
+codex
+```
+
+In a POSIX shell, run `RELIABLE_CC_MODE=auto codex`. Enable and trust both plugin
+hooks in the host. Only the exact value `auto` opts in. Unset the variable
+or set it to `manual` and start a new session to return to manual use.
+The existing `RELIABLE_CC_GATE` setting controls the Stop threshold in auto mode.
+Individual skills remain explicit in both modes.
+
 ### Requirements
 
 The hooks need Python 3.10 or newer. They do not call a fixed `python3`:
@@ -57,7 +77,7 @@ start), and Codex runs them through Windows PowerShell.
   modules and APIs.
 - `reviewing-cc-quality` documents the direct auditor, coverage, limits,
   statuses, and completion-gate behavior.
-- SessionStart loads the compact policy. Stop audits changed C/C++ lines and
+- In auto mode, SessionStart loads the compact policy. Stop audits changed C/C++ lines and
   may ask the agent for one correction pass.
 
 The auditor recognizes `.c`, `.h`, `.cc`, `.cpp`, `.cxx`, `.hh`, `.hpp`, and

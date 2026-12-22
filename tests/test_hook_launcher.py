@@ -229,6 +229,8 @@ class LauncherCase(unittest.TestCase):
         self.workspace = pathlib.Path(self._directory.name)
         self.fakes = FakeBin(self.workspace / "bin")
 
+    mode: str | None = "auto"
+
     def _environment(self, extra: dict[str, str] | None = None) -> dict[str, str]:
         paths = [str(self.fakes.directory)]
         if IS_WINDOWS:
@@ -239,6 +241,8 @@ class LauncherCase(unittest.TestCase):
         environment = {key: value for key, value in os.environ.items() if key.upper() in keep}
         environment["PATH"] = os.pathsep.join(paths)
         environment["CLAUDE_PLUGIN_ROOT"] = str(ROOT)
+        if self.mode is not None:
+            environment["RELIABLE_CC_MODE"] = self.mode
         environment.update(extra or {})
         return environment
 
@@ -323,6 +327,38 @@ class HooksJsonContractTests(unittest.TestCase):
         powershell = (ROOT / "hooks" / "run-hook.ps1").read_text(encoding="utf-8")
         self.assertIn("session_start|stop_quality_gate)", shell)
         self.assertIn("'session_start', 'stop_quality_gate'", powershell)
+
+
+class ManualModeTests(LauncherCase):
+    """Only explicit opt-in may start the automatic checks."""
+
+    def test_manual_mode_skips_even_interpreter_discovery(self) -> None:
+        """Check both registered events with a missing or non-auto mode."""
+        self.fakes.store_stub("python3")
+        for style in self._styles():
+            for event in ("SessionStart", "Stop"):
+                self._check_manual_event(style, event)
+
+    def _check_manual_event(self, style: str, event: str) -> None:
+        for mode in (None, "manual", "invalid"):
+            with self.subTest(style=style, event=event, mode=mode):
+                self.mode = mode
+                result = self._launch(style, event, b"{}")
+                self.assertEqual(result.returncode, 0)
+                self.assertEqual((result.stdout, result.stderr), (b"", b""))
+                self.assertEqual(self.fakes.calls(), [])
+
+    def test_skills_require_explicit_invocation(self) -> None:
+        """Check both host policies for each packaged skill."""
+        skills = list((ROOT / "skills").glob("*/SKILL.md"))
+        self.assertTrue(skills)
+        for skill in skills:
+            with self.subTest(skill=skill.parent.name):
+                header = skill.read_text(encoding="utf-8").split("---", 2)[1]
+                self.assertIn("disable-model-invocation: true", header.splitlines())
+                metadata = skill.parent / "agents" / "openai.yaml"
+                self.assertIn("policy:\n  allow_implicit_invocation: false",
+                              metadata.read_text(encoding="utf-8"))
 
 
 class InterpreterDiscoveryTests(LauncherCase):
