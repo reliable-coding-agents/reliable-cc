@@ -154,7 +154,7 @@ class PackageContractTests(unittest.TestCase):
         )
         self.assertEqual(
             {claude["version"], codex["version"], catalog_entry["version"]},
-            {"0.1.0"},
+            {"0.2.0"},
         )
         self.assertEqual(catalog_entry["source"], "./")
         self.assertEqual(codex["skills"], "./skills/")
@@ -175,7 +175,7 @@ class PackageContractTests(unittest.TestCase):
     def test_every_manifest_describes_functional_v010(self) -> None:
         for manifest in host_and_catalog_manifests():
             with self.subTest(manifest=manifest["name"]):
-                self.assertEqual(manifest["version"], "0.1.0")
+                self.assertEqual(manifest["version"], "0.2.0")
                 description = manifest["description"].lower()
                 self.assertNotIn("scaffold", description)
                 self.assertNotIn("foundation", description)
@@ -191,7 +191,7 @@ class PackageContractTests(unittest.TestCase):
             manifest["version"] for manifest in host_and_catalog_manifests()
         }
         self.assertEqual({match.group(1)}, manifest_versions)
-        self.assertEqual(manifest_versions, {"0.1.0"})
+        self.assertEqual(manifest_versions, {"0.2.0"})
         readme_versions = set(
             re.findall(r"\b(?:version\s+|v)?(\d+\.\d+\.\d+)\b", readme)
         )
@@ -236,21 +236,26 @@ class PackageContractTests(unittest.TestCase):
     def test_registered_hook_command_targets_exist(self) -> None:
         hooks = load_json(ROOT / "hooks" / "hooks.json")["hooks"]
         commands = [
-            hook["command"]
+            hook[field]
             for event in hooks.values()
             for registration in event
             for hook in registration["hooks"]
             if hook["type"] == "command"
+            for field in ("command", "commandWindows")
         ]
         self.assertTrue(commands)
         for command in commands:
             with self.subTest(command=command):
-                match = re.fullmatch(
-                    r'python3 "\$\{CLAUDE_PLUGIN_ROOT\}/([^"\n]+)"', command
+                # Hooks run through a launcher that finds a working Python;
+                # both the launcher and the named hook script must exist.
+                match = re.search(
+                    r'"\$\{CLAUDE_PLUGIN_ROOT\}/(hooks/run-hook\.(?:sh|ps1))" (\w+)$',
+                    command,
                 )
                 self.assertIsNotNone(match)
                 assert match is not None
                 self.assertTrue((ROOT / match.group(1)).is_file())
+                self.assertTrue((ROOT / "hooks" / f"{match.group(2)}.py").is_file())
 
     def test_registered_paths_are_portable(self) -> None:
         payloads = (

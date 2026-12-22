@@ -1,14 +1,14 @@
 # Reliable C/C++
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-[![Version](https://img.shields.io/badge/version-0.1.0-informational.svg)](.claude-plugin/plugin.json)
+[![Version](https://img.shields.io/badge/version-0.2.0-informational.svg)](.claude-plugin/plugin.json)
 [![Languages](https://img.shields.io/badge/languages-C%20%7C%20C%2B%2B-00599C.svg)](https://isocpp.org/)
 [![Codex](https://img.shields.io/badge/Codex-compatible-111827.svg)](.codex-plugin/plugin.json)
 [![Claude Code](https://img.shields.io/badge/Claude_Code-compatible-D97757.svg)](.claude-plugin/plugin.json)
 
 Reliable C/C++ is a shared Codex and Claude Code plugin for auditing C and C++
 against the Power of Ten and reviewing C++ classes and C module APIs through
-SOLID design questions. Version 0.1.0 provides dependency-free source checks,
+SOLID design questions. Version 0.2.0 provides dependency-free source checks,
 optional exact-command Clang analysis, four focused skills, and a changed-line
 completion hook that can request at most one correction pass.
 
@@ -35,6 +35,39 @@ codex plugin add reliable-cc@reliable-coding-agents
 
 Start a new agent session after installing or updating the plugin.
 
+### Choose how to run checks
+
+Manual mode is the default, including after an upgrade. In Codex, request
+`$reliable-cc:reviewing-cc-quality`. In Claude Code, use
+`/reliable-cc:reviewing-cc-quality`. These commands run a review on demand.
+
+To load the policy at session start and audit changes at the end of each turn,
+set `RELIABLE_CC_MODE=auto` before starting the host. For example, in PowerShell
+
+```powershell
+$env:RELIABLE_CC_MODE = "auto"
+codex
+```
+
+In a POSIX shell, run `RELIABLE_CC_MODE=auto codex`. Enable and trust both plugin
+hooks in the host. Only the exact value `auto` opts in. Unset the variable
+or set it to `manual` and start a new session to return to manual use.
+The existing `RELIABLE_CC_GATE` setting controls the Stop threshold in auto mode.
+Individual skills remain explicit in both modes.
+
+### Requirements
+
+The hooks need Python 3.10 or newer. They do not call a fixed `python3`:
+a launcher tries `RELIABLE_CC_INTERPRETER`, then `python3`, `python`,
+`py -3`, and finally a uv-managed interpreter, and skips any candidate that
+cannot run Python 3.10 (such as the Microsoft Store placeholder on Windows).
+If none works, the hooks stay inactive and the session start says so once,
+instead of failing on every turn.
+
+On Windows, Claude Code runs hooks under Git Bash (install Git for Windows;
+without it Claude Code falls back to PowerShell, where these hooks cannot
+start), and Codex runs them through Windows PowerShell.
+
 ## What is included
 
 - `using-reliable-cc` routes C/C++ work to the relevant specialist guidance.
@@ -44,7 +77,7 @@ Start a new agent session after installing or updating the plugin.
   modules and APIs.
 - `reviewing-cc-quality` documents the direct auditor, coverage, limits,
   statuses, and completion-gate behavior.
-- SessionStart loads the compact policy. Stop audits changed C/C++ lines and
+- In auto mode, SessionStart loads the compact policy. Stop audits changed C/C++ lines and
   may ask the agent for one correction pass.
 
 The auditor recognizes `.c`, `.h`, `.cc`, `.cpp`, `.cxx`, `.hh`, `.hpp`, and
@@ -108,6 +141,7 @@ plugin, agent, or session stopped, shut down, was disabled, or was uninstalled.
 | `RELIABLE_CC_GATE` | `errors` (default), `all`, or `off`; used only by the Stop hook. |
 | `RELIABLE_CC_CLANG` | `auto` (default) or `off`; controls optional semantic analysis. |
 | `RELIABLE_CC_COMPILE_COMMANDS` | A `compile_commands.json` file or its directory. This selection is authoritative. |
+| `RELIABLE_CC_INTERPRETER` | Path to the Python 3.10+ interpreter the hooks should use. Optional; checked before automatic discovery. |
 
 Without an explicit database, auto mode checks the audit/Git root, `build`,
 `out`, and immediate `build-*` and `cmake-build-*` directories. A database is

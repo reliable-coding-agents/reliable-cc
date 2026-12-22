@@ -217,7 +217,10 @@ class StopQualityGateTests(unittest.TestCase):
         with (
             mock.patch.object(self.stop.subprocess, "run", git_run),
             mock.patch.object(self.stop, "_run_audit", audit_run),
-            mock.patch.object(self.stop.sys, "stdin", io.StringIO(stdin_text)),
+            mock.patch.object(
+                self.stop.sys, "stdin",
+                io.TextIOWrapper(io.BytesIO(stdin_text.encode("utf-8")), encoding="utf-8"),
+            ),
             mock.patch.object(self.stop.sys, "stdout", stdout),
             mock.patch.dict(os.environ, environment, clear=True),
         ):
@@ -678,7 +681,10 @@ class StopQualityGateTests(unittest.TestCase):
             self.assertIn(f":{index}:", message)
             self.assertIn(f"file-{index:02d}.cpp", message)
         self.assertIn("and 2 more finding(s)", message)
-        self.assertIn("Run: python3", message)
+        # The hint names the interpreter running the gate: a bare "python3"
+        # is the Microsoft Store placeholder on many Windows machines.
+        self.assertIn(f'Run: "{sys.executable}" ', message)
+        self.assertNotIn("Run: python3", message)
         self.assertLessEqual(len(message), 16_384)
 
     def test_interpolated_fields_and_final_messages_are_bounded(self) -> None:
@@ -754,6 +760,39 @@ class StopQualityGateTests(unittest.TestCase):
                 self.assertIn("skipped", payload["systemMessage"])
 
 
+class StopGateProcessTests(unittest.TestCase):
+    """Run the real gate and auditor as a host would, without mocks."""
+
+    def test_gate_decodes_the_host_payload_as_utf8_and_blocks(self) -> None:
+        # Hosts send UTF-8 JSON. Decoding stdin with the Windows locale code
+        # page garbled a non-ASCII cwd, and the gate failed open every turn.
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory) / "작업 공간"
+            root.mkdir()
+            subprocess.run(["git", "init", "-q"], cwd=root, check=True)
+            (root / "모듈.c").write_text(
+                "int f(int n) {\n    if (n <= 0) { goto done; }\n    return n;\n"
+                "done:\n    return 0;\n}\n",
+                encoding="utf-8",
+            )
+            payload = json.dumps(
+                {"cwd": str(root), "stop_hook_active": False}, ensure_ascii=False
+            ).encode("utf-8")
+            result = subprocess.run(
+                [sys.executable, str(HOOKS / "stop_quality_gate.py")],
+                input=payload,
+                capture_output=True,
+                check=True,
+                env={key: value for key, value in os.environ.items()
+                     if key not in {"PYTHONIOENCODING", "PYTHONUTF8", "RELIABLE_CC_GATE"}},
+                timeout=60,
+            )
+        decision = json.loads(result.stdout.decode("utf-8"))
+        self.assertEqual(decision.get("decision"), "block", decision)
+        self.assertIn("POT01", decision["reason"])
+        self.assertIn("모듈.c", decision["reason"])
+
+
 class HookRegistrationTests(unittest.TestCase):
     def test_hooks_register_shared_host_commands_and_timeouts(self) -> None:
         path = HOOKS / "hooks.json"
@@ -764,13 +803,15 @@ class HookRegistrationTests(unittest.TestCase):
         self.assertEqual(session["matcher"], "startup|resume|clear|compact")
         self.assertEqual(
             session["hooks"][0]["command"],
-            'python3 "${CLAUDE_PLUGIN_ROOT}/hooks/session_start.py"',
+            'sh "${CLAUDE_PLUGIN_ROOT}/hooks/run-hook.sh" session_start',
         )
         self.assertEqual(
             stop["command"],
-            'python3 "${CLAUDE_PLUGIN_ROOT}/hooks/stop_quality_gate.py"',
+            'sh "${CLAUDE_PLUGIN_ROOT}/hooks/run-hook.sh" stop_quality_gate',
         )
-        self.assertEqual(stop["timeout"], 20)
+        # Git check (3 s) plus audit (15 s) plus interpreter discovery must
+        # finish before the host kills the hook and reports it as failed.
+        self.assertEqual(stop["timeout"], 30)
         self.assertNotIn(".cache", json.dumps(payload))
 
 

@@ -1,4 +1,5 @@
 ---
+disable-model-invocation: true
 name: applying-solid-to-cpp
 description: Use when reviewing or changing C++ classes, hierarchies, interfaces, C modules or APIs, dependency boundaries, substitutability, cohesion, or any C/C++ design described in terms of SOLID principles.
 ---

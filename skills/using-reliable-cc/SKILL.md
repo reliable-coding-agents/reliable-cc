@@ -1,4 +1,5 @@
 ---
+disable-model-invocation: true
 name: using-reliable-cc
 description: Use when a user asks about Reliable C/C++ or reliable-cc, or when writing, changing, reviewing, auditing, or troubleshooting C and C++ under the installed plugin policy.
 ---
