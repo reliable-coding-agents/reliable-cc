@@ -2,6 +2,9 @@
 
 ## Current contract
 
+Skills require explicit invocation in both hosts. The launchers run the
+SessionStart and Stop scripts only with `RELIABLE_CC_MODE=auto`.
+
 Reliable C/C++ 0.1.0 is the functional initial release. It combines
 dependency-free source checks, optional Clang analysis from an exact compilation
 command, Power of Ten and SOLID guidance, and a changed-line Stop hook that may

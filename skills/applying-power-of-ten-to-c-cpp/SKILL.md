@@ -1,4 +1,5 @@
 ---
+disable-model-invocation: true
 name: applying-power-of-ten-to-c-cpp
 description: Use when writing, changing, or reviewing C or C++ under Reliable C/C++ Power of Ten constraints, especially loops, allocation, recursion, macros, assertions, pointers, callbacks, unchecked results, function size, scope, or compiler warnings.
 ---

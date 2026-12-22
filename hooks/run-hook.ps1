@@ -104,6 +104,8 @@ if ($KnownHooks -notcontains $Hook) {
     exit 0
 }
 
+if ($env:RELIABLE_CC_MODE -cne 'auto') { exit 0 }
+
 $interpreter = Find-Interpreter
 if ($null -eq $interpreter) {
     if ($Hook -eq 'session_start') {
